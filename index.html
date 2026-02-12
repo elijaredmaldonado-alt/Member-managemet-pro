@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Member Management - Pro (Lite)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #ffffff; 
+            color: #111; 
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        .btn-big { 
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000; 
+            color: #fff; 
+            border-radius: 18px; 
+            font-weight: 700; 
+            font-size: 15px; 
+            width: 100%;
+            transition: transform 0.1s;
+        }
+        .btn-big:active { transform: scale(0.98); opacity: 0.9; }
+
+        .input-clean { 
+            height: 54px;
+            background: #f4f4f5; 
+            border-radius: 16px; 
+            padding: 0 18px; 
+            font-size: 15px; 
+            width: 100%; 
+            outline: none; 
+            border: 1px solid transparent;
+        }
+
+        .card { 
+            background: #fff; 
+            border: 1px solid #f0f0f0; 
+            border-radius: 22px; 
+            padding: 18px;
+            margin-bottom: 10px;
+            position: relative;
+        }
+
+        .nav-sticky {
+            position: sticky;
+            top: 0;
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(12px);
+            z-index: 50;
+            padding: 8px 0;
+            border-bottom: 1px solid #f7f7f7;
+        }
+        .nav-scroll {
+            display: flex;
+            overflow-x: auto;
+            gap: 6px;
+            padding: 0 16px;
+            scrollbar-width: none;
+        }
+        .nav-scroll::-webkit-scrollbar { display: none; }
+        
+        .nav-item {
+            padding: 10px 18px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #999;
+            white-space: nowrap;
+        }
+        .nav-item.active { background: #000; color: #fff; }
+
+        .bg-espiritual { background-color: #00bcd4 !important; color: white; }
+        .bg-social { background-color: #8bc34a !important; color: white; }
+        .bg-fisico { background-color: #e91e63 !important; color: white; }
+        .bg-intelectual { background-color: #ff9800 !important; color: white; }
+
+        .modal-wrap {
+            position: fixed;
+            inset: 0;
+            background: #fff;
+            z-index: 200;
+            padding: 24px;
+            overflow-y: auto;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .modal-wrap.open { transform: translateY(0); }
+
+        .copy-toast {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #000;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 12px;
+            font-size: 12px;
+            z-index: 2000;
+            display: none;
+        }
+
+        .file-label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: #f4f4f5;
+            height: 54px;
+            border-radius: 16px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: #666;
+        }
+
+        .forum-img {
+            width: 100%;
+            height: auto;
+            max-height: 500px;
+            object-fit: cover;
+            border-radius: 24px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="copy-toast" class="copy-toast">Enlace copiado</div>
+
+    <nav class="nav-sticky">
+        <div class="max-w-md mx-auto nav-scroll">
+            <button onclick="setTab('home')" class="nav-item active" id="btn-home">Calendario</button>
+            <button onclick="setTab('members')" class="nav-item" id="btn-members">Miembros</button>
+            <button onclick="setTab('notices')" class="nav-item" id="btn-notices">Avisos</button>
+            <button onclick="setTab('forum')" class="nav-item" id="btn-forum">Muro</button>
+            <button onclick="setTab('ideas')" class="nav-item" id="btn-ideas">Buzón</button>
+            <button onclick="setTab('settings')" class="nav-item" id="btn-settings">Ajustes</button>
+        </div>
+    </nav>
+
+    <main id="app" class="max-w-md mx-auto p-5 pb-32"></main>
+
+    <div id="modal" class="modal-wrap">
+        <div class="max-w-md mx-auto space-y-6">
+            <div class="flex justify-between items-center mb-8">
+                <h2 id="modal-title" class="text-2xl font-bold"></h2>
+                <button onclick="closeM()" class="w-10 h-10 bg-gray-50 rounded-full flex items-center justify-center">✕</button>
+            </div>
+            <div id="modal-body" class="space-y-5"></div>
+        </div>
+    </div>
+
+    <script>
+        // Configuración Firebase
+        const config = { databaseURL: "https://my-member-management-default-rtdb.firebaseio.com/" };
+        try { firebase.initializeApp(config); var db = firebase.database(); } catch(e) {}
+
+        let state = { members: [], activities: [], reports: [], ideas: [], notices: [], tasks: [] };
+        let activeTab = 'home';
+        let viewDate = new Date();
+        let currentPhotoBase64 = null;
+
+        function initSync() {
+            db.ref('app_pro_v5_final').on('value', snap => {
+                if(snap.val()) state = snap.val();
+                render();
+            });
+        }
+        function sync() { db.ref('app_pro_v5_final').set(state); }
+        function setTab(t) { activeTab = t; render(); }
+
+        function render() {
+            const app = document.getElementById('app');
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            const btn = document.getElementById(`btn-${activeTab}`);
+            if(btn) btn.classList.add('active');
+            app.innerHTML = "";
+
+            if (activeTab === 'home') renderHome(app);
+            else if (activeTab === 'members') renderMembers(app);
+            else if (activeTab === 'notices') renderNotices(app);
+            else if (activeTab === 'forum') renderForum(app);
+            else if (activeTab === 'ideas') renderIdeas(app);
+            else if (activeTab === 'settings') renderSettings(app);
+        }
+
+        function renderHome(el) {
+            const y = viewDate.getFullYear(), m = viewDate.getMonth();
+            const monthStr = new Intl.DateTimeFormat('es', { month: 'long' }).format(viewDate);
+            let days = "";
+            const start = new Date(y, m, 1).getDay(), end = new Date(y, m+1, 0).getDate();
+            
+            for(let i=0; i<start; i++) days += `<div></div>`;
+            for(let i=1; i<=end; i++) {
+                const dKey = `${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+                const act = (state.activities || []).find(a => a.date === dKey);
+                let colorClass = act ? `bg-${act.category}` : 'text-gray-400';
+                days += `<div class="h-10 flex items-center justify-center text-xs rounded-full m-1 ${colorClass} ${act ? 'font-bold' : ''}">${i}</div>`;
+            }
+
+            el.innerHTML = `
+                <div class="mb-8">
+                    <div class="flex justify-between items-center mb-6 px-1">
+                        <h2 class="text-2xl font-bold capitalize">${monthStr}</h2>
+                        <div class="flex gap-4 text-gray-400 font-bold"><button onclick="moveM(-1)">❮</button><button onclick="moveM(1)">❯</button></div>
+                    </div>
+                    <div class="card bg-gray-50 border-none p-4">
+                        <div class="grid grid-cols-7 gap-0 text-center text-[10px] font-bold text-gray-300 uppercase mb-2">
+                            <div>D</div><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div>
+                        </div>
+                        <div class="grid grid-cols-7 gap-0 text-center">${days}</div>
+                    </div>
+                </div>
+
+                <div class="space-y-6 mb-10">
+                    <div class="flex justify-between items-center px-1">
+                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Responsabilidades</span>
+                        <button onclick="modal('task')" class="text-xs font-bold border-b-2 border-black">Asignar</button>
+                    </div>
+                    <div class="space-y-3">
+                        ${(state.tasks || []).map((t, idx) => `
+                        <div class="card flex justify-between items-center !p-4 bg-black text-white border-none">
+                            <div><p class="text-[10px] text-gray-400 font-bold uppercase">${t.member}</p><p class="text-sm font-bold">${t.desc}</p></div>
+                            <button onclick="completeTask(${idx})" class="w-10 h-10 bg-white text-black rounded-full flex items-center justify-center">✓</button>
+                        </div>`).join('') || '<p class="text-xs text-gray-300 text-center py-4">Sin tareas pendientes</p>'}
+                    </div>
+                </div>
+
+                <div class="space-y-6">
+                    <div class="flex justify-between items-center px-1">
+                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Actividades</span>
+                        <button onclick="modal('act')" class="text-xs font-bold border-b-2 border-black">Añadir</button>
+                    </div>
+                    <div class="space-y-2">
+                        ${(state.activities || []).filter(a => a.date.startsWith(`${y}-${String(m+1).padStart(2,'0')}`)).map(a => {
+                            const idx = state.activities.indexOf(a);
+                            return `<div class="card flex justify-between items-center !py-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-3 h-3 rounded-full bg-${a.category}"></div>
+                                    <div><p class="font-bold text-sm">${a.title}</p><p class="text-[10px] text-gray-400 font-bold uppercase">${a.category} • ${a.date}</p></div>
+                                </div>
+                                <button onclick="execDel(${idx}, 'act')" class="text-gray-200 p-2">✕</button>
+                            </div>`;
+                        }).join('') || '<p class="text-center text-gray-300 text-xs py-10">Sin eventos</p>'}
+                    </div>
+                </div>`;
+        }
+
+        function renderMembers(el) {
+            const leadershipRoles = ["Obispo", "Primer Ayudante", "Segundo Ayudante", "Secretario"];
+            const leaders = (state.members || []).filter(m => leadershipRoles.includes(m.role));
+            const assessors = (state.members || []).filter(m => m.role === "Asesor");
+            const others = (state.members || []).filter(m => m.role === "Miembro");
+
+            const memberCard = (m, i) => `
+                <div class="card flex justify-between items-center !py-3">
+                    <div><p class="font-bold text-sm">${m.name}</p><p class="text-[10px] text-gray-400 font-bold uppercase tracking-wider">${m.role} • ${m.age} años</p></div>
+                    <button onclick="execDel(${i}, 'mem')" class="text-gray-200 p-2">✕</button>
+                </div>`;
+
+            el.innerHTML = `
+                <div class="mb-8"><button onclick="modal('mem')" class="btn-big">Nuevo Miembro</button></div>
+                <div class="space-y-8">
+                    <div><h3 class="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 mb-4">Liderazgo</h3>${leaders.map(m => memberCard(m, state.members.indexOf(m))).join('')}</div>
+                    <div><h3 class="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 mb-4">Asesores</h3>${assessors.map(m => memberCard(m, state.members.indexOf(m))).join('')}</div>
+                    <div><h3 class="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 mb-4">Miembros</h3>${others.map(m => memberCard(m, state.members.indexOf(m))).join('')}</div>
+                </div>`;
+        }
+
+        function renderNotices(el) {
+            el.innerHTML = `
+                <div class="mb-6 flex justify-end"><button onclick="modal('not')" class="text-xs font-bold bg-gray-100 px-4 py-2 rounded-lg">Crear Aviso</button></div>
+                <div class="space-y-4">
+                    ${(state.notices || []).slice().reverse().map((n, idx) => {
+                        const trueIdx = state.notices.length - 1 - idx;
+                        return `<div class="card border-l-4 border-l-black overflow-hidden">
+                            ${n.img ? `<img src="${n.img}" class="w-full h-44 object-cover -m-5 mb-5 rounded-t-xl">` : ''}
+                            <h3 class="font-bold text-lg mb-1">${n.title}</h3>
+                            <p class="text-sm text-gray-500 mb-4">${n.text}</p>
+                            <div class="flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-gray-300 uppercase">${n.date}</span>
+                                <div class="flex gap-3">
+                                    <button onclick="copyToClipboard('${n.link || ''}')" class="text-blue-400 text-[10px] font-bold uppercase">Enlace</button>
+                                    <button onclick="execDel(${trueIdx}, 'not')" class="text-red-400 text-[10px] font-bold uppercase">Borrar</button>
+                                </div>
+                            </div>
+                        </div>`;
+                    }).join('') || '<p class="text-center text-gray-300 text-xs py-10">Sin avisos</p>'}
+                </div>`;
+        }
+
+        function renderForum(el) {
+            el.innerHTML = `
+                <div class="mb-6 flex justify-end"><button onclick="modal('rep')" class="text-xs font-bold bg-gray-100 px-4 py-2 rounded-lg">Postear</button></div>
+                <div class="space-y-12 pb-10">
+                    ${(state.reports || []).slice().reverse().map((r, idx) => {
+                        const trueIdx = state.reports.length - 1 - idx;
+                        return `
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-center">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-9 h-9 bg-gray-100 rounded-full flex items-center justify-center font-bold text-xs uppercase">${r.user[0]}</div>
+                                    <p class="font-bold text-sm tracking-tight">${r.user}</p>
+                                </div>
+                                <button onclick="execDel(${trueIdx}, 'rep')" class="text-gray-300 text-xs">✕</button>
+                            </div>
+                            ${r.img ? `<img src="${r.img}" class="forum-img shadow-xl shadow-gray-100">` : ''}
+                            <p class="text-gray-600 text-[15px] leading-relaxed px-1">${r.text}</p>
+                        </div>
+                    `;}).join('') || '<p class="text-center text-gray-300 text-xs py-10">Muro vacío</p>'}
+                </div>`;
+        }
+
+        function renderIdeas(el) {
+            el.innerHTML = `
+                <div class="card space-y-4 mb-8">
+                    <h3 class="text-[10px] font-bold text-gray-400 uppercase text-center">Buzón</h3>
+                    <textarea id="idea-txt" placeholder="Tu sugerencia..." class="input-clean !h-24 py-3"></textarea>
+                    <button onclick="saveIdea()" class="btn-big">Enviar</button>
+                </div>
+                <div class="space-y-3">
+                    ${(state.ideas || []).slice().reverse().map((i, idx) => {
+                        const trueIdx = state.ideas.length - 1 - idx;
+                        return `<div class="card bg-gray-50 border-none">
+                            <p class="text-sm italic text-gray-600">"${i.text}"</p>
+                            <button onclick="execDel(${trueIdx}, 'idea')" class="text-[10px] text-gray-300 font-bold mt-2">ELIMINAR</button>
+                        </div>`;
+                    }).join('')}
+                </div>`;
+        }
+
+        function renderSettings(el) {
+            el.innerHTML = `
+                <div class="py-20 px-4 text-center">
+                    <h2 class="text-xl font-bold mb-2">Administración</h2>
+                    <p class="text-gray-400 text-sm mb-16">Gestión de sistema</p>
+                    <div class="p-8 border-2 border-dashed border-red-50 rounded-[32px]">
+                        <p class="text-xs text-gray-400 mb-6 italic">Eliminación completa de datos.</p>
+                        <button onclick="execDel(null, 'reset')" class="text-red-500 font-bold text-sm px-8 py-4 bg-red-50 rounded-2xl uppercase">Borrar todo</button>
+                    </div>
+                </div>`;
+        }
+
+        function handlePhoto(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                currentPhotoBase64 = event.target.result;
+                document.getElementById('file-label-text').innerText = "✓ Foto cargada";
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function modal(type) {
+            const body = document.getElementById('modal-body');
+            const title = document.getElementById('modal-title');
+            currentPhotoBase64 = null;
+            
+            if(type === 'act') {
+                title.innerText = "Nueva Actividad";
+                body.innerHTML = `<input id="in-t" placeholder="Título" class="input-clean"><input id="in-d" type="date" class="input-clean"><select id="in-c" class="input-clean"><option value="espiritual">Espiritual</option><option value="social">Social</option><option value="fisico">Físico</option><option value="intelectual">Intelectual</option></select><button onclick="saveAct()" class="btn-big">Guardar</button>`;
+            } else if(type === 'mem') {
+                title.innerText = "Registrar";
+                body.innerHTML = `<input id="in-n" placeholder="Nombre completo" class="input-clean"><input id="in-a" type="number" placeholder="Edad" class="input-clean"><select id="in-r" class="input-clean"><option value="Miembro">Miembro</option><option value="Asesor">Asesor</option><option value="Obispo">Obispo</option><option value="Primer Ayudante">Primer Ayudante</option><option value="Segundo Ayudante">Segundo Ayudante</option><option value="Secretario">Secretario</option></select><button onclick="saveMem()" class="btn-big">Guardar</button>`;
+            } else if(type === 'not') {
+                title.innerText = "Nuevo Aviso";
+                body.innerHTML = `<input id="in-nt" placeholder="Título" class="input-clean"><textarea id="in-nx" placeholder="Mensaje..." class="input-clean !h-24 py-3"></textarea><label class="file-label"><input type="file" accept="image/*" class="hidden"><span id="file-label-text">Elegir foto de galería</span></label><input id="in-nl" placeholder="Enlace opcional" class="input-clean"><button onclick="saveNot()" class="btn-big">Publicar</button>`;
+                body.querySelector('input[type="file"]').onchange = handlePhoto;
+            } else if(type === 'rep') {
+                title.innerText = "Postear";
+                body.innerHTML = `<input id="in-u" placeholder="Tu nombre" class="input-clean"><textarea id="in-txt" placeholder="Escribe algo..." class="input-clean !h-24 py-3"></textarea><label class="file-label"><input type="file" accept="image/*" class="hidden"><span id="file-label-text">Elegir foto de galería</span></label><button onclick="saveRep()" class="btn-big">Publicar</button>`;
+                body.querySelector('input[type="file"]').onchange = handlePhoto;
+            } else if(type === 'task') {
+                title.innerText = "Responsabilidad";
+                const ops = (state.members || []).map(m => `<option>${m.name}</option>`).join('');
+                body.innerHTML = `<select id="in-tm" class="input-clean">${ops}</select><input id="in-td" placeholder="Tarea a realizar..." class="input-clean"><button onclick="saveTask()" class="btn-big">Asignar</button>`;
+            }
+            document.getElementById('modal').classList.add('open');
+        }
+
+        function closeM() { document.getElementById('modal').classList.remove('open'); }
+        function moveM(d) { viewDate.setMonth(viewDate.getMonth()+d); render(); }
+
+        function saveMem() {
+            const n=document.getElementById('in-n').value, a=document.getElementById('in-a').value, r=document.getElementById('in-r').value;
+            if(n && a){ if(!state.members) state.members=[]; state.members.push({name:n, age:a, role:r}); sync(); closeM(); }
+        }
+
+        function saveAct() { const t=document.getElementById('in-t').value, d=document.getElementById('in-d').value, c=document.getElementById('in-c').value; if(t&&d){ if(!state.activities) state.activities=[]; state.activities.push({title:t, date:d, category:c}); sync(); closeM(); } }
+        function saveNot() { 
+            const t=document.getElementById('in-nt').value, x=document.getElementById('in-nx').value, l=document.getElementById('in-nl').value; 
+            if(t&&x){ if(!state.notices) state.notices=[]; state.notices.push({title:t, text:x, img:currentPhotoBase64, link:l, date:new Date().toLocaleDateString()}); sync(); closeM(); } 
+        }
+        function saveRep() { 
+            const u=document.getElementById('in-u').value, x=document.getElementById('in-txt').value; 
+            if(u&&x){ if(!state.reports) state.reports=[]; state.reports.push({user:u, text:x, img:currentPhotoBase64}); sync(); closeM(); } 
+        }
+        function saveTask() { const m=document.getElementById('in-tm').value, d=document.getElementById('in-td').value; if(m&&d){ if(!state.tasks) state.tasks=[]; state.tasks.push({member:m, desc:d}); sync(); closeM(); } }
+        function saveIdea() { const x=document.getElementById('idea-txt').value; if(x){ if(!state.ideas) state.ideas=[]; state.ideas.push({text:x}); sync(); render(); } }
+
+        function completeTask(idx) {
+            state.tasks.splice(idx, 1);
+            sync();
+            confetti({ origin: { y: 0.9 }, particleCount: 150, spread: 70 });
+        }
+
+        function execDel(id, type) {
+            if(type==='reset') {
+                if(!confirm("¿Borrar todo definitivamente?")) return;
+                state = {members:[], activities:[], reports:[], ideas:[], notices:[], tasks:[]};
+            }
+            else if(type==='mem') state.members.splice(id, 1);
+            else if(type==='act') state.activities.splice(id, 1);
+            else if(type==='not') state.notices.splice(id, 1);
+            else if(type==='idea') state.ideas.splice(id, 1);
+            else if(type==='rep') state.reports.splice(id, 1);
+            sync();
+            
+            const el = document.createElement('div');
+            el.innerText = "ELIMINADO";
+            el.className = "fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-red-600 text-white px-8 py-3 rounded-full font-bold text-xs z-[3000]";
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function copyToClipboard(text) {
+            if(!text) return;
+            const input = document.createElement('input');
+            input.value = text;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            document.body.removeChild(input);
+            const t = document.getElementById('copy-toast');
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 1500);
+        }
+
+        window.onload = initSync;
+    </script>
+</body>
+</html>
